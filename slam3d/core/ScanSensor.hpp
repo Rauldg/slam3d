@@ -72,6 +72,21 @@ namespace slam3d
 		void setMinLoopLength(unsigned l);
 
 		/**
+		 * @brief Set a dedicated covariance for loop-closure constraints.
+		 * @details Without this, loop edges use the isotropic
+		 * Identity * covariance_scale like sequential edges. An anisotropic
+		 * covariance allows trusting only the well-observed components of a
+		 * loop match (e.g. z/roll/pitch from ground geometry) while ignoring
+		 * components prone to in-plane ICP sliding on featureless terrain.
+		 * @param c covariance, ordering [tx, ty, tz, rx, ry, rz]
+		 */
+		void setLoopCovariance(const Covariance<6>& c)
+		{
+			mLoopCovariance = c;
+			mUseLoopCovariance = true;
+		}
+
+		/**
 		 * @brief Sets whether to link each scan to its predecessor.
 		 * @param l
 		 */
@@ -156,6 +171,10 @@ namespace slam3d
 		 * @brief Returns the current pose from sequential scan matching.
 		 */
 		Transform getCurrentPose() const;
+
+	protected:
+		Covariance<6> mLoopCovariance;
+		bool mUseLoopCovariance;
 
 	private:
 		Solver* mPatchSolver;

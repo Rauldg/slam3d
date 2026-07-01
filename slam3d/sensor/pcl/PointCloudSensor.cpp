@@ -302,8 +302,15 @@ Constraint::Ptr PointCloudSensor::createConstraint(const Measurement::Ptr& sourc
 	
 	// Transform back to robot frame
 	Transform transform = source->getSensorPose() * icp_result * target->getInverseSensorPose();
-	Covariance<6> covariance = Covariance<6>::Identity() * mCovarianceScale;
-	
+	// Loop closures may carry a dedicated (anisotropic) covariance: on terrain with little
+	// structure the in-plane components of a loop match can slide, while z/roll/pitch are
+	// well observed from the ground geometry.
+	Covariance<6> covariance;
+	if(loop && mUseLoopCovariance)
+		covariance = mLoopCovariance;
+	else
+		covariance = Covariance<6>::Identity() * mCovarianceScale;
+
 	return Constraint::Ptr(new SE3Constraint(mName, transform, covariance.inverse()));
 }
 

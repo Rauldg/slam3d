@@ -38,6 +38,8 @@ ScanSensor::ScanSensor(const std::string& n, Logger* l)
 	mMaxNeighorLinks = 1;
 	mMinLoopLength = 10;
 	mLinkPrevious = true;
+	mLoopCovariance = Covariance<6>::Identity();
+	mUseLoopCovariance = false;
 	mLastTransform = Transform::Identity();
 	mLinkSensors.insert(n);
 }

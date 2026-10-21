@@ -27,6 +27,8 @@
 
 #include <slam3d/core/Solver.hpp>
 #include <boost/thread/mutex.hpp>
+#include <set>
+#include <string>
 
 namespace slam3d
 {	
@@ -54,10 +56,22 @@ namespace slam3d
 		void saveGraph(std::string filename) override;
 		
 		IdPoseVector getCorrections() override;
-		
+
+		/**
+		 * @brief Attach a Huber kernel of the given width to the SE3 edges added from now on
+		 * that were created by one of the given sensors. All other edges are left untouched.
+		 * @details The width is compared to the whitened residual sqrt(e^T * information * e).
+		 * For an identity information matrix this is in meters and half-radians.
+		 * @param width Kernel width, a value <= 0 disables the kernel (default).
+		 * @param sensors Names of the sensors whose SE3 constraints are robustified.
+		 */
+		void setRobustKernel(double width, const std::set<std::string>& sensors);
+
 	protected:
 		IdPoseVector mCorrections;
 		bool mInitialized;
+		double mRobustKernelWidth;
+		std::set<std::string> mRobustKernelSensors;
 		boost::mutex mMutex;
 
 	private:

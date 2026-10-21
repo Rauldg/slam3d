@@ -35,6 +35,7 @@
 #include <g2o/types/slam3d/types_slam3d.h>
 #include <g2o/solvers/cholmod/linear_solver_cholmod.h>
 #include <g2o/core/sparse_optimizer_terminate_action.h>
+#include <g2o/core/robust_kernel_impl.h>
 
 #include <boost/format.hpp>
 
@@ -62,11 +63,19 @@ G2oSolver::G2oSolver(Logger* logger) : Solver(logger), mInt(new Internal)
 	mInt->optimizer.addPostIterationAction(terminateAction);
 	
 	mInitialized = false;
+	mRobustKernelWidth = 0;
 }
 
 G2oSolver::~G2oSolver()
 {
 	clear();
+}
+
+void G2oSolver::setRobustKernel(double width, const std::set<std::string>& sensors)
+{
+	boost::unique_lock<boost::mutex> guard(mMutex);
+	mRobustKernelWidth = width;
+	mRobustKernelSensors = sensors;
 }
 
 void G2oSolver::addVertex(IdType id, const Transform& pose)
@@ -108,7 +117,15 @@ void G2oSolver::addEdgeSE3(IdType source, IdType target, SE3Constraint::Ptr se3)
 	// Set the measurement (odometry distance between vertices)
 	constraint->setMeasurement(se3->getRelativePose().cast<double>()); // slam3d::Transform  aka Eigen::Isometry3d
 	constraint->setInformation(se3->getInformation().cast<double>());  // slam3d::Covariance<6> aka Eigen::Matrix<double,6,6>
-	
+
+	// Limit the influence of outliers (the edge takes ownership of the kernel)
+	if(mRobustKernelWidth > 0 && mRobustKernelSensors.count(se3->getSensorName()))
+	{
+		g2o::RobustKernelHuber* kernel = new g2o::RobustKernelHuber;
+		kernel->setDelta(mRobustKernelWidth);
+		constraint->setRobustKernel(kernel);
+	}
+
 	// Add the constraint to the optimizer
 	mInt->optimizer.addEdge(constraint);
 	mInt->newEdges.insert(constraint);

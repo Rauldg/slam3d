@@ -7,6 +7,44 @@
 
 using namespace slam3d;
 
+// Three consistent measurements x=1 between two vertices and one outlier x=11,
+// all created by "DummySensor". The kernel is only used for the sensors in robust_sensors.
+static double estimate_with_outlier(double kernel_width, const std::set<std::string>& robust_sensors)
+{
+	Clock clock;
+	FileLogger logger(clock, "g2o_robust.log");
+	G2oSolver solver(&logger);
+	solver.setRobustKernel(kernel_width, robust_sensors);
+
+	Transform pose = Transform::Identity();
+	solver.addVertex(1, pose);
+	solver.addVertex(2, pose);
+	for(double x : {1.0, 1.0, 1.0, 11.0})
+	{
+		Transform tf(Eigen::Translation<double, 3>(x, 0, 0));
+		solver.addEdge(1, 2, SE3Constraint::Ptr(new SE3Constraint("DummySensor", tf, Covariance<6>::Identity())));
+	}
+	solver.setFixed(1);
+	solver.compute(100);
+
+	for(const IdPose& p : solver.getCorrections())
+	{
+		if(p.first == 2)
+			return p.second.translation().x();
+	}
+	return NAN;
+}
+
+BOOST_AUTO_TEST_CASE(g2o_robust_kernel)
+{
+	// Without kernel the outlier pulls the least-squares mean to (3+11)/4 = 3.5
+	BOOST_CHECK_CLOSE(estimate_with_outlier(0, {"DummySensor"}), 3.5, 1);
+	// With Huber (width 0.5) the outlier's pull is bounded: x = 1 + 0.5/3
+	BOOST_CHECK_CLOSE(estimate_with_outlier(0.5, {"DummySensor"}), 1.0 + 0.5 / 3.0, 5);
+	// Edges of a sensor that is not in the list are not robustified
+	BOOST_CHECK_CLOSE(estimate_with_outlier(0.5, {"OtherSensor"}), 3.5, 1);
+}
+
 BOOST_AUTO_TEST_CASE(g2o_optimization)
 {
 	Clock clock;

@@ -36,6 +36,8 @@
 #include <g2o/solvers/cholmod/linear_solver_cholmod.h>
 #include <g2o/core/sparse_optimizer_terminate_action.h>
 #include <g2o/core/robust_kernel_impl.h>
+#include <algorithm>
+#include <cmath>
 
 #include <boost/format.hpp>
 
@@ -76,6 +78,17 @@ void G2oSolver::setRobustKernel(double width, const std::set<std::string>& senso
 	boost::unique_lock<boost::mutex> guard(mMutex);
 	mRobustKernelWidth = width;
 	mRobustKernelSensors = sensors;
+
+	if(width > 0)
+	{
+		std::string names;
+		for(const std::string& s : sensors)
+			names += (names.empty() ? "" : ", ") + s;
+		mLogger->message(INFO, (boost::format("Huber kernel enabled with width %1% for edges of: %2%") % width % names).str());
+	}else
+	{
+		mLogger->message(INFO, "Huber kernel disabled.");
+	}
 }
 
 void G2oSolver::addVertex(IdType id, const Transform& pose)
@@ -235,6 +248,27 @@ bool G2oSolver::compute(unsigned iterations)
 		return false;
 	}
 	mLogger->message(INFO ,(boost::format("Optimization finished after %1% iterations.") % iter).str());
+
+	// Report how many robustified edges are in the region where the Huber kernel clips them
+	if(mRobustKernelWidth > 0)
+	{
+		unsigned robust_edges = 0, clipped_edges = 0;
+		double max_residual = 0;
+		for(g2o::HyperGraph::Edge* e : mInt->optimizer.edges())
+		{
+			g2o::OptimizableGraph::Edge* edge = static_cast<g2o::OptimizableGraph::Edge*>(e);
+			if(!edge->robustKernel())
+				continue;
+			edge->computeError();
+			double residual = std::sqrt(edge->chi2());
+			robust_edges++;
+			max_residual = std::max(max_residual, residual);
+			if(residual > mRobustKernelWidth)
+				clipped_edges++;
+		}
+		mLogger->message(INFO, (boost::format("Huber kernel clipped %1% of %2% edges (max residual %3%, width %4%).")
+			% clipped_edges % robust_edges % max_residual % mRobustKernelWidth).str());
+	}
 
 	// Write the result so it can be used by the mapper
 	g2o::SparseOptimizer::VertexContainer vertices = mInt->optimizer.activeVertices();

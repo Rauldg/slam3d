@@ -130,3 +130,52 @@ BOOST_AUTO_TEST_CASE(crop_turned_box)
 	PointCloudSensor::MapConfig config;
 	BOOST_CHECK(config.cropBoxPose.matrix().isIdentity());
 }
+
+// Makes the protected factory of constraints accessible
+class ConstraintTestSensor : public PointCloudSensor
+{
+public:
+	using PointCloudSensor::PointCloudSensor;
+	Covariance<6> information(const Measurement::Ptr& m, bool loop)
+	{
+		Constraint::Ptr c = createConstraint(m, m, Transform::Identity(), loop);
+		return boost::dynamic_pointer_cast<SE3Constraint>(c)->getInformation();
+	}
+};
+
+BOOST_AUTO_TEST_CASE(covariance_is_inverted)
+{
+	// Three perpendicular walls, so that matching the cloud with itself is well defined
+	PointCloud::Ptr cloud(new PointCloud);
+	for(int a = 0; a < 20; ++a)
+	{
+		for(int b = 0; b < 20; ++b)
+		{
+			const float u = 0.25f * a;
+			const float v = 0.25f * b;
+			cloud->push_back(PointType(u, v, 0));
+			cloud->push_back(PointType(u, 0, v));
+			cloud->push_back(PointType(0, u, v));
+		}
+	}
+	Measurement::Ptr m(new PointCloudMeasurement(cloud, ROBOT_NAME, SENSOR_NAME, Transform::Identity()));
+
+	Clock clock;
+	FileLogger logger(clock, "pcl_sensor_covariance.log");
+	ConstraintTestSensor sensor(SENSOR_NAME, &logger);
+	RegistrationParameters config;
+	config.point_cloud_density = 0;
+	sensor.setRegistrationParameters(config, false);
+	sensor.setRegistrationParameters(config, true);
+	sensor.setCovarianceScale(4);
+	const Covariance<6> scaled = Covariance<6>::Identity() * 0.25;
+	BOOST_CHECK(sensor.information(m, false).isApprox(scaled));
+	BOOST_CHECK(sensor.information(m, true).isApprox(scaled));
+
+	// The covariance for loops is not used for sequential matches
+	Eigen::Matrix<double,6,1> diagonal;
+	diagonal << 1, 2, 4, 5, 8, 10;
+	sensor.setLoopCovariance(diagonal.asDiagonal());
+	BOOST_CHECK(sensor.information(m, false).isApprox(scaled));
+	BOOST_CHECK(sensor.information(m, true).isApprox(Covariance<6>(diagonal.cwiseInverse().asDiagonal())));
+}

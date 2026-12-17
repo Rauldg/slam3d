@@ -125,7 +125,8 @@ bool ScanSensor::addMeasurement(const Measurement::Ptr& m, const Transform& odom
 				mMapper->getGraph()->setCorrectedPose(newVertex, getCurrentPose());
 			}catch(std::exception &e)
 			{
-				mLogger->message(WARNING, (boost::format("Could not link Measurement to previous: %1%") % e.what()).str());
+				mLogger->message(WARNING, (boost::format("Could not link vertex %1% to previous vertex %2%: %3%")
+					% newVertex % mLastVertex % e.what()).str());
 			}
 		}
 		mLastOdometry = odom;
@@ -151,6 +152,12 @@ void ScanSensor::link(IdType source_id, IdType target_id, const Transform& guess
 	// Build local patches around source and target
 	Measurement::Ptr source_m = buildPatch(source_id);
 	Measurement::Ptr target_m = buildPatch(target_id);
+
+	// With the guess and the keyframe times, every attempt can be compared with a ground truth afterwards
+	const Eigen::Vector3d t = guess.translation();
+	const Eigen::Quaterniond q(guess.linear());
+	mLogger->message(INFO, (boost::format("Loop closure attempt: source=%1% target=%2% guess=%3%,%4%,%5%,%6%,%7%,%8%,%9%")
+		% source_id % target_id % t.x() % t.y() % t.z() % q.x() % q.y() % q.z() % q.w()).str());
 
 	// Create the relative pose constraint
 	try

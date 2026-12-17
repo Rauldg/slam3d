@@ -46,7 +46,8 @@ namespace slam3d
 	Transform doICP(PointCloud::Ptr source,
 			  PointCloud::Ptr target,
 			  const Transform& guess,
-			  const RegistrationParameters& config)
+			  const RegistrationParameters& config,
+			  double* fitness_score = nullptr)
 	{
 		ICP_TYPE icp;
 		icp.setMaxCorrespondenceDistance(config.max_correspondence_distance);
@@ -68,6 +69,8 @@ namespace slam3d
 		{
 			throw NoMatch((boost::format("ICP failed with Fitness-Score %1% > %2%") % score % config.max_fitness_score).str());
 		}
+		if(fitness_score)
+			*fitness_score = score;
 		
 		// Get estimated transform
 		Transform icp_result(Eigen::Isometry3f(icp.getFinalTransformation()));
@@ -78,7 +81,8 @@ namespace slam3d
 	Transform doNDT(PointCloud::Ptr source,
 					PointCloud::Ptr target,
 					const Transform& guess,
-					const RegistrationParameters& config)
+					const RegistrationParameters& config,
+					double* fitness_score = nullptr)
 	{
 		NDT_TYPE ndt;
 		ndt.setOulierRatio(config.outlier_ratio);
@@ -103,17 +107,25 @@ namespace slam3d
 		{
 			throw NoMatch((boost::format("NDT failed with Fitness-Score %1% > %2%") % score % config.max_fitness_score).str());
 		}
+		if(fitness_score)
+			*fitness_score = score;
 		
 		// Get estimated transform
 		Eigen::Isometry3f tf_matrix(ndt.getFinalTransformation());
 		return Transform(tf_matrix);
 	}
 
+	/**
+	 * @brief Register two scans.
+	 * @param fitness_score if given, receives the fitness score of the accepted match
+	 * @throw NoMatch
+	 */
 	Transform align(
 		PointCloudMeasurement::Ptr source,
 		PointCloudMeasurement::Ptr target,
 		const Transform& guess,
-		const RegistrationParameters& config);
+		const RegistrationParameters& config,
+		double* fitness_score = nullptr);
 
 	Transform relativeSensorPose(IdType source, IdType target, Graph* graph);
 }

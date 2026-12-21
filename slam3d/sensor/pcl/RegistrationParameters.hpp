@@ -2,7 +2,8 @@
 
 namespace slam3d
 {
-	enum RegistrationAlgorithm {ICP, GICP, GICP_OMP, NDT, NDT_OMP};
+	// GICP_EXACT is GICP with an exact solver and a pull towards the guess, see ExactGICP
+	enum RegistrationAlgorithm {ICP, GICP, GICP_OMP, NDT, NDT_OMP, GICP_EXACT};
 
 	/**
 	 * @class GICPConfiguration
@@ -13,7 +14,7 @@ namespace slam3d
 	// External parameters (not from pcl)
 	// ----------------------------------
 
-		// the applied registration algorithm (ICP, GICP, NDT)
+		// the applied registration algorithm (ICP, GICP, NDT, GICP_EXACT)
 		RegistrationAlgorithm registration_algorithm = GICP;
 
 		// pointclouds will be downsampled to this density before the alignement
@@ -61,6 +62,11 @@ namespace slam3d
 
 		// maximum number of iterations for the optimizer
 		int maximum_optimizer_iterations = 20;
+
+		// Only for GICP_EXACT: weight of the pull of the position towards the guess [1/m^2], relative to the
+		// mean cost per pair of points. 0 switches it off, large values keep the position of the guess.
+		// For sequential matches the guess is the odometry, for loop closures the current state of the graph.
+		double guess_pull_weight = 1.0;
 
 	// NDT parameters
 	// --------------

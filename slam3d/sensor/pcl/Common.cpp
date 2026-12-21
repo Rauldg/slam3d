@@ -78,6 +78,12 @@ namespace slam3d
 			result = doICP< pcl::GeneralizedIterativeClosestPoint<PointType, PointType> >
 				(filtered_source, filtered_target, guess, config, fitness_score);
 			break;
+		case GICP_EXACT:
+		{
+			ExactGICP<PointType, PointType> icp(config.guess_pull_weight);
+			result = doICP(icp, filtered_source, filtered_target, guess, config, fitness_score);
+			break;
+		}
 		case NDT:
 			result = doNDT< pcl::NormalDistributionsTransform<PointType, PointType> >
 				(filtered_source, filtered_target, guess, config, fitness_score);

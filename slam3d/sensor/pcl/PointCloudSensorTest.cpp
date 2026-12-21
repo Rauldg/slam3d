@@ -96,6 +96,64 @@ BOOST_AUTO_TEST_CASE(map_building)
 	BOOST_CHECK_NO_THROW(map = sensor.buildMap(vertices));
 }
 
+// Match a cloud with a copy of itself, which is moved by the given offset
+Transform matchMovedCloud(PointCloud::Ptr cloud, const Transform& offset, const Transform& guess, RegistrationParameters config)
+{
+	config.registration_algorithm = GICP_EXACT;
+	config.point_cloud_density = 0;
+	const Transform identity = Transform::Identity();
+	PointCloudMeasurement::Ptr source(new PointCloudMeasurement(cloud, ROBOT_NAME, SENSOR_NAME, identity));
+	PointCloudMeasurement::Ptr target(new PointCloudMeasurement(slam3d::transform(cloud, offset.inverse()), ROBOT_NAME, SENSOR_NAME, identity));
+	return slam3d::align(source, target, guess, config);
+}
+
+BOOST_AUTO_TEST_CASE(gicp_exact)
+{
+	// The default is still the solver of PCL
+	RegistrationParameters config;
+	BOOST_CHECK_EQUAL(config.registration_algorithm, GICP);
+
+	PointCloud::Ptr walls(new PointCloud);
+	PointCloud::Ptr floor(new PointCloud);
+	for(int a = 0; a < 20; ++a)
+	{
+		for(int b = 0; b < 20; ++b)
+		{
+			const float u = 0.25f * a;
+			const float v = 0.25f * b;
+			floor->push_back(PointType(u, v, 0));
+			walls->push_back(PointType(u, v, 0));
+			walls->push_back(PointType(u, 0, v));
+			walls->push_back(PointType(0, u, v));
+		}
+	}
+	Transform offset = Transform::Identity();
+	offset.translation() = Eigen::Vector3d(0.05, -0.03, 0.02);
+	offset.linear() = Eigen::AngleAxisd(0.01, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+
+	// Three perpendicular walls: the exact offset without the pull, close to it with the default
+	config.guess_pull_weight = 0;
+	Transform result = matchMovedCloud(walls, offset, Transform::Identity(), config);
+	BOOST_CHECK_SMALL((result.translation() - offset.translation()).norm(), 1e-4);
+	BOOST_CHECK_SMALL(Eigen::AngleAxisd(offset.linear().transpose() * result.linear()).angle(), 1e-4);
+	config.guess_pull_weight = RegistrationParameters().guess_pull_weight;
+	result = matchMovedCloud(walls, offset, Transform::Identity(), config);
+	BOOST_CHECK_SMALL((result.translation() - offset.translation()).norm(), 1e-2);
+
+	// A very strong pull keeps the position of the guess
+	config.guess_pull_weight = 1e9;
+	Transform guess = Transform::Identity();
+	guess.translation() = Eigen::Vector3d(0.02, 0.01, 0);
+	result = matchMovedCloud(walls, offset, guess, config);
+	BOOST_CHECK_SMALL((result.translation() - guess.translation()).norm(), 1e-5);
+
+	// Flat ground: the height comes from the scans
+	config.guess_pull_weight = 1;
+	offset.linear().setIdentity();
+	result = matchMovedCloud(floor, offset, Transform::Identity(), config);
+	BOOST_CHECK_SMALL(result.translation().z() - offset.translation().z(), 1e-3);
+}
+
 BOOST_AUTO_TEST_CASE(crop_turned_box)
 {
 	// a box of 4 x 2 x 1 from its corner, turned 45 degrees about z and moved to (1, 2, 0)

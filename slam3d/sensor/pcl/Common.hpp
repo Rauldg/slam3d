@@ -11,6 +11,7 @@
 #include <slam3d/core/Types.hpp>
 #include <slam3d/core/Sensor.hpp>
 #include <slam3d/core/Graph.hpp>
+#include <slam3d/sensor/pcl/ExactGICP.hpp>
 #include <slam3d/sensor/pcl/PointCloudMeasurement.hpp>
 #include <slam3d/sensor/pcl/RegistrationParameters.hpp>
 
@@ -43,13 +44,13 @@ namespace slam3d
 	pcl::Registration<PointType, PointType>::Ptr createRegistration(const RegistrationParameters& config);
 
 	template <typename ICP_TYPE>
-	Transform doICP(PointCloud::Ptr source,
+	Transform doICP(ICP_TYPE& icp,
+			  PointCloud::Ptr source,
 			  PointCloud::Ptr target,
 			  const Transform& guess,
 			  const RegistrationParameters& config,
 			  double* fitness_score = nullptr)
 	{
-		ICP_TYPE icp;
 		icp.setMaxCorrespondenceDistance(config.max_correspondence_distance);
 		icp.setMaximumIterations(config.maximum_iterations);
 		icp.setTransformationEpsilon(config.transformation_epsilon);
@@ -75,6 +76,17 @@ namespace slam3d
 		// Get estimated transform
 		Transform icp_result(Eigen::Isometry3f(icp.getFinalTransformation()));
 		return icp_result;
+	}
+
+	template <typename ICP_TYPE>
+	Transform doICP(PointCloud::Ptr source,
+			  PointCloud::Ptr target,
+			  const Transform& guess,
+			  const RegistrationParameters& config,
+			  double* fitness_score = nullptr)
+	{
+		ICP_TYPE icp;
+		return doICP(icp, source, target, guess, config, fitness_score);
 	}
 
 	template <typename NDT_TYPE>

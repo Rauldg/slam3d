@@ -174,6 +174,8 @@ void PointCloudSensor::setRegistrationParameters(const RegistrationParameters& c
 		mLogger->message(INFO, " = RegistrationParameters (Fine) =");
 		mFineConfiguration = conf;
 	}
+	if(conf.registration_algorithm == GICP_EXACT)
+		mLogger->message(INFO, (boost::format("GICP_EXACT, guess_pull_weight: %1%") % conf.guess_pull_weight).str());
 	mLogger->message(INFO, (boost::format("correspondence_randomness:    %1%") % conf.correspondence_randomness).str());
 	mLogger->message(INFO, (boost::format("euclidean_fitness_epsilon:    %1%") % conf.euclidean_fitness_epsilon).str());
 	mLogger->message(INFO, (boost::format("max_correspondence_distance:  %1%") % conf.max_correspondence_distance).str());

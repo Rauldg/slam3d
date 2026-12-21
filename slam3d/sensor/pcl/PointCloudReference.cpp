@@ -55,6 +55,9 @@ void PointCloudReference::addReference(PointCloudMeasurement::Ptr pc, const Tran
 	case GICP:
 		ref.registration.reset(new pcl::GeneralizedIterativeClosestPoint<PointType, PointType>());
 		break;
+	case GICP_EXACT:
+		ref.registration.reset(new ExactGICP<PointType, PointType>(mRegParams.guess_pull_weight));
+		break;
 	case NDT:
 		ref.registration.reset(new pcl::NormalDistributionsTransform<PointType, PointType>());
 		break;

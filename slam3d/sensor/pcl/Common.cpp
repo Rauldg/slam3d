@@ -55,8 +55,11 @@ namespace slam3d
 					PointCloudMeasurement::Ptr target,
 					const Transform& guess,
 					const RegistrationParameters& config,
-					double* fitness_score)
+					RegistrationAttempt* attempt)
 	{
+		if(attempt)
+			attempt->started = true;
+
 		// Downsample the scans
 		PointCloud::Ptr filtered_source = source->getPointCloud();
 		PointCloud::Ptr filtered_target = target->getPointCloud();
@@ -76,26 +79,26 @@ namespace slam3d
 		{
 		case GICP:
 			result = doICP< pcl::GeneralizedIterativeClosestPoint<PointType, PointType> >
-				(filtered_source, filtered_target, guess, config, fitness_score);
+				(filtered_source, filtered_target, guess, config, attempt);
 			break;
 		case GICP_EXACT:
 		{
 			ExactGICP<PointType, PointType> icp(config.guess_pull_weight);
-			result = doICP(icp, filtered_source, filtered_target, guess, config, fitness_score);
+			result = doICP(icp, filtered_source, filtered_target, guess, config, attempt);
 			break;
 		}
 		case NDT:
 			result = doNDT< pcl::NormalDistributionsTransform<PointType, PointType> >
-				(filtered_source, filtered_target, guess, config, fitness_score);
+				(filtered_source, filtered_target, guess, config, attempt);
 			break;
 	#ifdef USE_PCLOMP
 		case GICP_OMP:
 			result = doICP< pclomp::GeneralizedIterativeClosestPoint<PointType, PointType> >
-				(filtered_source, filtered_target, guess, config, fitness_score);
+				(filtered_source, filtered_target, guess, config, attempt);
 			break;
 		case NDT_OMP:
 			result = doNDT< pclomp::NormalDistributionsTransform<PointType, PointType> >
-				(filtered_source, filtered_target, guess, config, fitness_score);
+				(filtered_source, filtered_target, guess, config, attempt);
 			break;
 	#else
 		case GICP_OMP:

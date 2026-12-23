@@ -107,20 +107,18 @@ Constraint::Ptr PointCloudSensor::createConstraint(const Measurement::Ptr& sourc
 	
 	// For large loops, refine guess by a coarse ICP
 	const Transform first_guess = guess;
-	double coarse_score = 0;
-	double fine_score = 0;
 	if(loop)
 	{
-		guess = align(sourceCloud, targetCloud, guess, mCoarseConfiguration, &coarse_score);
+		guess = align(sourceCloud, targetCloud, guess, mCoarseConfiguration, &mMatchReport.coarse);
 	}
 	
 	// Calculate precise alignement with fine ICP
-	Transform icp_result = align(sourceCloud, targetCloud, guess, mFineConfiguration, &fine_score);
+	Transform icp_result = align(sourceCloud, targetCloud, guess, mFineConfiguration, &mMatchReport.fine);
 	if(loop)
 	{
 		const Transform correction = first_guess.inverse() * icp_result;
 		mLogger->message(INFO, (boost::format("Loop closure matched: coarse_score=%1% fine_score=%2% translation=%3% rotation=%4%")
-			% coarse_score % fine_score % correction.translation().norm()
+			% mMatchReport.coarse.score % mMatchReport.fine.score % correction.translation().norm()
 			% Eigen::AngleAxisd(correction.linear()).angle()).str());
 	}
 	

@@ -31,6 +31,8 @@
 
 using namespace slam3d;
 
+thread_local ScanSensor::MatchReport ScanSensor::mMatchReport;
+
 ScanSensor::ScanSensor(const std::string& n, Logger* l)
  : Sensor(n,l), mPatchSolver(NULL)
 {
@@ -112,7 +114,7 @@ bool ScanSensor::addMeasurement(const Measurement::Ptr& m, const Transform& odom
 		{
 			try
 			{
-				Constraint::Ptr c = createConstraint(source, m, mLastTransform, false);
+				Constraint::Ptr c = createLoggedConstraint(mLastVertex, newVertex, source, m, mLastTransform, false);
 				mMapper->getGraph()->addConstraint(mLastVertex, newVertex, c);
 
 				// Calculate the new pose relative from last pose
@@ -162,7 +164,7 @@ void ScanSensor::link(IdType source_id, IdType target_id, const Transform& guess
 	// Create the relative pose constraint
 	try
 	{
-		Constraint::Ptr se3 = createConstraint(source_m, target_m, guess, true);
+		Constraint::Ptr se3 = createLoggedConstraint(source_id, target_id, source_m, target_m, guess, true);
 		mMapper->getGraph()->removeConstraint(source_id, target_id, mName);
 		mMapper->getGraph()->addConstraint(source_id, target_id, se3);
 	}catch(NoMatch &e)
@@ -174,6 +176,45 @@ void ScanSensor::link(IdType source_id, IdType target_id, const Transform& guess
 		return;
 	}
 	
+}
+
+Constraint::Ptr ScanSensor::createLoggedConstraint(IdType source_id, IdType target_id,
+                                                   const Measurement::Ptr& source, const Measurement::Ptr& target,
+                                                   const Transform& guess, bool loop)
+{
+	auto poseText = [](const Transform& tf)
+	{
+		const Eigen::Vector3d t = tf.translation();
+		const Eigen::Quaterniond q(tf.linear());
+		return (boost::format("%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g")
+			% t.x() % t.y() % t.z() % q.x() % q.y() % q.z() % q.w()).str();
+	};
+	auto log = [&](bool accepted)
+	{
+		// The result is the one of the last registration that was started, for loops this can be the coarse one
+		const bool fine = mMatchReport.fine.started;
+		const RegistrationAttempt& last = fine ? mMatchReport.fine : mMatchReport.coarse;
+		const std::string result = last.finished
+			? poseText(source->getSensorPose() * last.pose * target->getInverseSensorPose()) : "none";
+		mLogger->message(INFO, (boost::format("Match: type=%1% source=%2% target=%3% accepted=%4% stage=%5% "
+			"coarse_score=%6% fine_score=%7% guess=%8% result=%9%")
+			% (loop ? "loop" : "sequential") % source_id % target_id % (accepted ? 1 : 0)
+			% (fine ? "fine" : (last.started ? "coarse" : "none"))
+			% mMatchReport.coarse.score % mMatchReport.fine.score % poseText(guess) % result).str());
+	};
+
+	mMatchReport = MatchReport();
+	Constraint::Ptr c;
+	try
+	{
+		c = createConstraint(source, target, guess, loop);
+	}catch(std::exception &e)
+	{
+		log(false);
+		throw;
+	}
+	log(true);
+	return c;
 }
 
 void ScanSensor::linkToNeighbors(IdType vertex)

@@ -14,6 +14,7 @@
 #include <slam3d/sensor/pcl/ExactGICP.hpp>
 #include <slam3d/sensor/pcl/PointCloudMeasurement.hpp>
 #include <slam3d/sensor/pcl/RegistrationParameters.hpp>
+#include <slam3d/core/ScanSensor.hpp>
 
 namespace slam3d
 {
@@ -49,7 +50,7 @@ namespace slam3d
 			  PointCloud::Ptr target,
 			  const Transform& guess,
 			  const RegistrationParameters& config,
-			  double* fitness_score = nullptr)
+			  RegistrationAttempt* attempt = nullptr)
 	{
 		icp.setMaxCorrespondenceDistance(config.max_correspondence_distance);
 		icp.setMaximumIterations(config.maximum_iterations);
@@ -66,12 +67,16 @@ namespace slam3d
 
 		// Check if ICP was successful (kind of...)
 		double score = icp.getFitnessScore(config.max_correspondence_distance);
+		if(attempt)
+		{
+			attempt->finished = true;
+			attempt->score = score;
+			attempt->pose = Transform(Eigen::Isometry3f(icp.getFinalTransformation()));
+		}
 		if(!icp.hasConverged() || score > config.max_fitness_score)
 		{
 			throw NoMatch((boost::format("ICP failed with Fitness-Score %1% > %2%") % score % config.max_fitness_score).str());
 		}
-		if(fitness_score)
-			*fitness_score = score;
 		
 		// Get estimated transform
 		Transform icp_result(Eigen::Isometry3f(icp.getFinalTransformation()));
@@ -83,10 +88,10 @@ namespace slam3d
 			  PointCloud::Ptr target,
 			  const Transform& guess,
 			  const RegistrationParameters& config,
-			  double* fitness_score = nullptr)
+			  RegistrationAttempt* attempt = nullptr)
 	{
 		ICP_TYPE icp;
-		return doICP(icp, source, target, guess, config, fitness_score);
+		return doICP(icp, source, target, guess, config, attempt);
 	}
 
 	template <typename NDT_TYPE>
@@ -94,7 +99,7 @@ namespace slam3d
 					PointCloud::Ptr target,
 					const Transform& guess,
 					const RegistrationParameters& config,
-					double* fitness_score = nullptr)
+					RegistrationAttempt* attempt = nullptr)
 	{
 		NDT_TYPE ndt;
 		ndt.setOulierRatio(config.outlier_ratio);
@@ -115,12 +120,16 @@ namespace slam3d
 
 		// Check if NDT was successful (kind of...)
 		double score = ndt.getFitnessScore(config.max_correspondence_distance);
+		if(attempt)
+		{
+			attempt->finished = true;
+			attempt->score = score;
+			attempt->pose = Transform(Eigen::Isometry3f(ndt.getFinalTransformation()));
+		}
 		if(!ndt.hasConverged() || score > config.max_fitness_score)
 		{
 			throw NoMatch((boost::format("NDT failed with Fitness-Score %1% > %2%") % score % config.max_fitness_score).str());
 		}
-		if(fitness_score)
-			*fitness_score = score;
 		
 		// Get estimated transform
 		Eigen::Isometry3f tf_matrix(ndt.getFinalTransformation());
@@ -129,7 +138,7 @@ namespace slam3d
 
 	/**
 	 * @brief Register two scans.
-	 * @param fitness_score if given, receives the fitness score of the accepted match
+	 * @param attempt if given, receives score and pose of the match, also if it is rejected
 	 * @throw NoMatch
 	 */
 	Transform align(
@@ -137,7 +146,7 @@ namespace slam3d
 		PointCloudMeasurement::Ptr target,
 		const Transform& guess,
 		const RegistrationParameters& config,
-		double* fitness_score = nullptr);
+		RegistrationAttempt* attempt = nullptr);
 
 	Transform relativeSensorPose(IdType source, IdType target, Graph* graph);
 }

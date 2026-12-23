@@ -26,7 +26,6 @@
 #pragma once
 
 #include <slam3d/core/Solver.hpp>
-#include <boost/thread/mutex.hpp>
 #include <set>
 #include <string>
 
@@ -43,14 +42,8 @@ namespace slam3d
 	public:
 		G2oSolver(Logger* logger);
 		~G2oSolver();
-		
-		void addVertex(IdType id, const Transform& pose) override;
-		void addEdgeSE3(IdType source, IdType target, SE3Constraint::Ptr se3) override;
-		void addEdgeGravity(IdType vertex, GravityConstraint::Ptr grav) override;
-		void addEdgePosition(IdType vertex, PositionConstraint::Ptr pos) override;
-		void addEdgeOrientation(IdType vertex, OrientationConstraint::Ptr orient) override;
-		void addEdgePose(IdType vertex, PoseConstraint::Ptr pose) override;
-		void setFixed(IdType id) override;
+
+		void addVertex(const VertexObject& v) override;
 		bool compute(unsigned iterations) override;
 		void clear() override;
 		void saveGraph(std::string filename) override;
@@ -68,11 +61,17 @@ namespace slam3d
 		void setRobustKernel(double width, const std::set<std::string>& sensors);
 
 	protected:
+		void addEdgeSE3(IdType source, IdType target, SE3Constraint::Ptr se3) override;
+		void addEdgeGravity(IdType vertex, GravityConstraint::Ptr grav) override;
+		void addEdgePosition(IdType vertex, PositionConstraint::Ptr pos) override;
+		void addEdgeOrientation(IdType vertex, OrientationConstraint::Ptr orient) override;
+		void addEdgePose(IdType vertex, PoseConstraint::Ptr pose) override;
+
+	protected:
 		IdPoseVector mCorrections;
 		bool mInitialized;
 		double mRobustKernelWidth;
 		std::set<std::string> mRobustKernelSensors;
-		boost::mutex mMutex;
 
 	private:
 		struct Internal;

@@ -7,6 +7,15 @@
 
 using namespace slam3d;
 
+static VertexObject make_vertex(IdType id, bool fixed)
+{
+	VertexObject v;
+	v.index = id;
+	v.correctedPose = Transform::Identity();
+	v.fixed = fixed;
+	return v;
+}
+
 // Three consistent measurements x=1 between two vertices and one outlier x=11,
 // all created by "DummySensor". The kernel is only used for the sensors in robust_sensors.
 static double estimate_with_outlier(double kernel_width, const std::set<std::string>& robust_sensors)
@@ -16,15 +25,13 @@ static double estimate_with_outlier(double kernel_width, const std::set<std::str
 	G2oSolver solver(&logger);
 	solver.setRobustKernel(kernel_width, robust_sensors);
 
-	Transform pose = Transform::Identity();
-	solver.addVertex(1, pose);
-	solver.addVertex(2, pose);
+	solver.addVertex(make_vertex(1, true));
+	solver.addVertex(make_vertex(2, false));
 	for(double x : {1.0, 1.0, 1.0, 11.0})
 	{
 		Transform tf(Eigen::Translation<double, 3>(x, 0, 0));
 		solver.addEdge(1, 2, SE3Constraint::Ptr(new SE3Constraint("DummySensor", tf, Covariance<6>::Identity())));
 	}
-	solver.setFixed(1);
 	solver.compute(100);
 
 	for(const IdPose& p : solver.getCorrections())
@@ -51,14 +58,13 @@ static double roll_between_gravity_priors(double covariance_of_tilted)
 	Clock clock;
 	FileLogger logger(clock, "g2o_gravity.log");
 	G2oSolver solver(&logger);
-	solver.addVertex(1, Transform::Identity());
-	solver.addVertex(2, Transform::Identity());
+	solver.addVertex(make_vertex(1, true));
+	solver.addVertex(make_vertex(2, false));
 	solver.addEdge(1, 2, SE3Constraint::Ptr(new SE3Constraint("DummySensor", Transform::Identity(), Covariance<6>::Identity() * 1e-6)));
 	const Direction up = Direction::UnitZ();
 	const Direction tilted = Eigen::AngleAxisd(-0.2, Direction::UnitX()) * up;
 	solver.addEdge(2, 0, GravityConstraint::Ptr(new GravityConstraint("Level", up, up, Covariance<2>::Identity())));
 	solver.addEdge(2, 0, GravityConstraint::Ptr(new GravityConstraint("Tilted", tilted, up, Covariance<2>::Identity() * covariance_of_tilted)));
-	solver.setFixed(1);
 	solver.compute(100);
 	for(const IdPose& p : solver.getCorrections())
 	{
